@@ -20,16 +20,16 @@ distribution: 'temurin'
 java-version: '17'
 ​- name: Initialize Capacitor and Android project
 run: |
-npm init -y
-npm install @capacitor/core @capacitor/cli @capacitor/android
-npx cap init "VibeSchedule" "com.vibe.schedule" --web-dir=www
-npx cap add android
-npx cap sync android
+  npm init -y
+  npm install @capacitor/core @capacitor/cli @capacitor/android
+  npx cap init "VibeSchedule" "com.vibe.schedule" --web-dir=www
+  npx cap add android
+  npx cap sync android
 ​- name: Build Debug APK
 run: |
-cd android
-chmod +x gradlew
-./gradlew assembleDebug
+  cd android
+  chmod +x gradlew
+  ./gradlew assembleDebug
 ​- name: Upload APK artifact
 uses: actions/upload-artifact@v4
 with:
