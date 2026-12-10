@@ -1,0 +1,606 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vibe Schedule</title>
+    
+    <!-- PWA настройки для Android и iOS -->
+    <meta name="theme-color" content="#020617">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Расписание">
+    
+    <!-- Динамическая иконка и манифест генерируются скриптом ниже -->
+    <link id="pwa-manifest" rel="manifest">
+    <link id="apple-touch-icon" rel="apple-touch-icon">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'float': 'float 6s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4 sm:p-6 relative overflow-x-hidden selection:bg-indigo-500/30 selection:text-indigo-200">
+
+    <!-- Фоновые декоративные градиентные пятна -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none z-0">
+        <div class="absolute -top-24 -left-24 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl animate-pulse-slow"></div>
+        <div class="absolute top-1/2 -right-24 w-80 h-80 bg-fuchsia-600/15 rounded-full blur-3xl animate-float"></div>
+        <div class="absolute -bottom-24 left-1/3 w-96 h-96 bg-cyan-600/15 rounded-full blur-3xl"></div>
+    </div>
+
+    <!-- Основной контейнер виджета -->
+    <main class="relative z-10 w-full max-w-md bg-slate-900/70 backdrop-blur-xl border border-slate-800/80 rounded-3xl shadow-2xl shadow-black/50 overflow-hidden flex flex-col">
+        
+        <!-- Верхняя панель: Дата и живые часы -->
+        <header class="p-6 pb-4 border-b border-slate-800/60 flex items-start justify-between">
+            <div>
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span id="current-day-label" class="text-xs font-medium uppercase tracking-wider text-indigo-400">Сегодня</span>
+                </div>
+                <h1 id="current-date" class="text-xl sm:text-2xl font-bold tracking-tight text-white">Загрузка...</h1>
+            </div>
+            <div class="text-right">
+                <div id="live-clock" class="font-mono text-2xl sm:text-3xl font-semibold text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-purple-300 to-pink-300">
+                    00:00
+                </div>
+                <div id="live-seconds" class="font-mono text-xs text-slate-500 mt-0.5">:00</div>
+            </div>
+        </header>
+
+        <!-- Кнопка быстрой установки PWA -->
+        <div id="install-banner" class="hidden mx-6 mt-4 p-3 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-between gap-3">
+            <div class="text-xs text-indigo-200">
+                <span class="font-semibold block text-white">Установить как приложение</span>
+                Быстрый запуск с рабочего стола
+            </div>
+            <button id="install-pwa-btn" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition active:scale-95 shrink-0">
+                Установить
+            </button>
+        </div>
+
+        <!-- Переключатель дней недели -->
+        <nav class="px-6 py-3 bg-slate-950/40 border-b border-slate-800/60 flex justify-between items-center gap-1" id="day-selector"></nav>
+
+        <!-- Карточка текущего активного события -->
+        <section id="now-active-card" class="mx-6 mt-5 p-4 rounded-2xl bg-gradient-to-br from-indigo-500/15 via-purple-500/10 to-slate-900/50 border border-indigo-500/30 relative overflow-hidden transition-all duration-300">
+            <div class="flex justify-between items-start mb-2">
+                <span class="px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/20">
+                    Сейчас по плану
+                </span>
+                <span id="active-time-left" class="font-mono text-xs text-indigo-300 font-medium">-- мин</span>
+            </div>
+            <h2 id="active-title" class="text-base sm:text-lg font-semibold text-white truncate">Свободное время</h2>
+            <p id="active-meta" class="text-xs text-slate-400 mt-0.5 truncate">Отличный момент для отдыха или новых идей</p>
+            
+            <!-- Прогресс-бар текущей задачи -->
+            <div class="mt-3 w-full bg-slate-800/80 h-1.5 rounded-full overflow-hidden">
+                <div id="active-progress-bar" class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 h-full rounded-full transition-all duration-1000" style="width: 0%"></div>
+            </div>
+        </section>
+
+        <!-- Заголовок списка и кнопка нового события -->
+        <div class="px-6 pt-5 pb-2 flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Таймлайн дня</h3>
+            <button id="toggle-add-btn" class="text-xs font-medium text-indigo-400 hover:text-indigo-300 flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 transition-all active:scale-95">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                <span>Добавить</span>
+            </button>
+        </div>
+
+        <!-- Форма быстрого добавления события -->
+        <form id="add-event-form" class="hidden mx-6 mb-3 p-4 rounded-2xl bg-slate-800/60 border border-slate-700/70 space-y-3 transition-all">
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Начало</label>
+                    <input type="time" id="input-start" required class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Конец</label>
+                    <input type="time" id="input-end" required class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+            <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Название задачи / пары</label>
+                <input type="text" id="input-title" placeholder="Например: Дизайн-система или Воркаут" required class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Локация / Заметка</label>
+                    <input type="text" id="input-location" placeholder="Zoom / Ауд. 304" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">Категория</label>
+                    <select id="input-tag" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                        <option value="work">Работа / Код</option>
+                        <option value="study">Учёба</option>
+                        <option value="focus">Фокус</option>
+                        <option value="chill">Отдых / Спорт</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" id="cancel-add-btn" class="px-3 py-1.5 rounded-xl text-xs text-slate-400 hover:text-white hover:bg-slate-700/50 transition">Отмена</button>
+                <button type="submit" class="px-4 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 transition active:scale-95">Сохранить</button>
+            </div>
+        </form>
+
+        <!-- Список событий -->
+        <div id="schedule-list" class="px-6 pb-6 pt-2 space-y-3 max-h-[380px] overflow-y-auto scroll-smooth"></div>
+
+        <!-- Нижняя строка состояния -->
+        <footer class="px-6 py-3 bg-slate-950/50 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500">
+            <span id="tasks-counter">0 событий</span>
+            <button id="reset-demo-btn" class="hover:text-slate-300 transition underline decoration-slate-700 underline-offset-2">Сбросить демо</button>
+        </footer>
+    </main>
+
+    <!-- Кастомное всплывающее уведомление -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-800/95 border border-slate-700 text-xs font-medium text-white shadow-xl opacity-0 pointer-events-none transition-all duration-300 translate-y-2">
+        Уведомление
+    </div>
+
+    <script>
+        (function initPWA() {
+            const svgIcon = `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+                    <defs>
+                        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#4f46e5"/>
+                            <stop offset="100%" stop-color="#c026d3"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="512" height="512" rx="115" fill="#0f172a"/>
+                    <rect x="36" y="36" width="440" height="440" rx="90" fill="url(#g)" opacity="0.25"/>
+                    <circle cx="256" cy="256" r="145" fill="none" stroke="url(#g)" stroke-width="28"/>
+                    <path d="M256 165v95l65 40" fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            `.trim();
+
+            const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgIcon)));
+            document.getElementById('apple-touch-icon').href = iconUrl;
+
+            const manifest = {
+                name: 'Vibe Schedule — Расписание',
+                short_name: 'Расписание',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#020617',
+                theme_color: '#020617',
+                orientation: 'portrait',
+                icons: [
+                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+
+            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+
+            let deferredPrompt;
+            const installBanner = document.getElementById('install-banner');
+            const installBtn = document.getElementById('install-pwa-btn');
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+                installBanner.classList.remove('hidden');
+            });
+
+            installBtn.addEventListener('click', async () => {
+                if (!deferredPrompt) return;
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    installBanner.classList.add('hidden');
+                }
+                deferredPrompt = null;
+            });
+        })();
+
+        const TAG_STYLES = {
+            work: { label: 'Работа', bg: 'bg-indigo-500/15', text: 'text-indigo-300', border: 'border-indigo-500/30', dot: 'bg-indigo-400' },
+            study: { label: 'Учёба', bg: 'bg-cyan-500/15', text: 'text-cyan-300', border: 'border-cyan-500/30', dot: 'bg-cyan-400' },
+            focus: { label: 'Фокус', bg: 'bg-fuchsia-500/15', text: 'text-fuchsia-300', border: 'border-fuchsia-500/30', dot: 'bg-fuchsia-400' },
+            chill: { label: 'Чилл', bg: 'bg-emerald-500/15', text: 'text-emerald-300', border: 'border-emerald-500/30', dot: 'bg-emerald-400' }
+        };
+
+        const DAYS_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+        const DAYS_FULL = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+        const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+        function getDefaultSchedule() {
+            const now = new Date();
+            const currentHour = now.getHours();
+            const pad = (n) => String(n).padStart(2, '0');
+            
+            const hPrev = Math.max(8, currentHour - 2);
+            const hCurrStart = currentHour;
+            const hCurrEnd = Math.min(23, currentHour + 1);
+            const hNextStart = Math.min(23, currentHour + 1);
+            const hNextEnd = Math.min(23, currentHour + 2);
+
+            const todayKey = now.getDay();
+            const data = {
+                0: [
+                    { id: 101, start: '11:00', end: '12:30', title: 'Утренний кофе и планирование недели', location: 'Дома', tag: 'chill', done: false },
+                    { id: 102, start: '15:00', end: '17:00', title: 'Пет-проект и эксперименты с UI', location: 'Notion / VS Code', tag: 'focus', done: false }
+                ],
+                1: [
+                    { id: 1, start: '09:00', end: '10:30', title: 'Синк команды и разбор спринта', location: 'Google Meet', tag: 'work', done: true },
+                    { id: 2, start: '11:00', end: '13:00', title: 'Глубокий фокус: архитектура API', location: 'Без уведомлений', tag: 'focus', done: false },
+                    { id: 3, start: '14:00', end: '15:30', title: 'Лекция: Алгоритмы и структуры', location: 'Ауд. 402', tag: 'study', done: false },
+                    { id: 4, start: '18:30', end: '20:00', title: 'Тренировка и растяжка', location: 'Спортзал', tag: 'chill', done: false }
+                ],
+                2: [
+                    { id: 201, start: '10:00', end: '11:30', title: 'Проектирование интерфейсов', location: 'Figma', tag: 'work', done: false },
+                    { id: 202, start: '13:00', end: '14:30', title: 'Английский разговорный клуб', location: 'Discord', tag: 'study', done: false }
+                ],
+                3: [
+                    { id: 301, start: '09:30', end: '11:00', title: 'Код-ревью и рефакторинг', location: 'GitHub', tag: 'work', done: false },
+                    { id: 302, start: '16:00', end: '17:30', title: 'Чтение технической литературы', location: 'Кофейня', tag: 'focus', done: false }
+                ],
+                4: [
+                    { id: 401, start: '10:00', end: '12:00', title: 'Воркшоп по продуктовой аналитике', location: 'Zoom', tag: 'study', done: false },
+                    { id: 402, start: '19:00', end: '21:00', title: 'Вечерняя прогулка с подкастом', location: 'Парк', tag: 'chill', done: false }
+                ],
+                5: [
+                    { id: 501, start: '11:00', end: '12:30', title: 'Демо-день и подведение итогов', location: 'Офис / Онлайн', tag: 'work', done: false },
+                    { id: 502, start: '18:00', end: '20:00', title: 'Киновечер с друзьями', location: 'Чилл-зона', tag: 'chill', done: false }
+                ],
+                6: [
+                    { id: 601, start: '12:00', end: '14:00', title: 'Свободное творчество / Вайбкодинг', location: 'Студия', tag: 'focus', done: false }
+                ]
+            };
+
+            if (currentHour >= 7 && currentHour <= 22) {
+                data[todayKey] = [
+                    { id: 901, start: `${pad(hPrev)}:00`, end: `${pad(hPrev)}:45`, title: 'Утренний разогрев и разбор почты', location: 'Рабочее место', tag: 'work', done: true },
+                    { id: 902, start: `${pad(hCurrStart)}:00`, end: `${pad(hCurrEnd)}:45`, title: 'Фокус-сессия: Вайбкодинг виджета', location: 'Поток / Lo-Fi Beats', tag: 'focus', done: false },
+                    { id: 903, start: `${pad(hNextStart)}:50`, end: `${pad(hNextEnd)}:40`, title: 'Перерыв, чай и лёгкая разминка', location: 'Лаунж-зона', tag: 'chill', done: false }
+                ];
+            }
+
+            return data;
+        }
+
+        let scheduleData = {};
+        let selectedDay = new Date().getDay();
+
+        function loadSchedule() {
+            try {
+                const saved = localStorage.getItem('vibe_schedule_v1');
+                scheduleData = saved ? JSON.parse(saved) : getDefaultSchedule();
+            } catch (e) {
+                scheduleData = getDefaultSchedule();
+            }
+        }
+
+        function saveSchedule() {
+            try {
+                localStorage.setItem('vibe_schedule_v1', JSON.stringify(scheduleData));
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function timeToMinutes(timeStr) {
+            const [h, m] = timeStr.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+            }, 2500);
+        }
+
+        function renderDaySelector() {
+            const container = document.getElementById('day-selector');
+            container.innerHTML = '';
+            const today = new Date().getDay();
+            const order = [1, 2, 3, 4, 5, 6, 0];
+
+            order.forEach(dayIndex => {
+                const isSelected = dayIndex === selectedDay;
+                const isToday = dayIndex === today;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `relative flex flex-col items-center justify-center w-10 h-11 rounded-2xl text-xs font-medium transition-all active:scale-90 ${
+                    isSelected 
+                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 font-semibold' 
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                }`;
+                btn.innerHTML = `
+                    <span>${DAYS_SHORT[dayIndex]}</span>
+                    ${isToday ? `<span class="w-1 h-1 rounded-full mt-1 ${isSelected ? 'bg-white' : 'bg-indigo-400'}"></span>` : '<span class="h-1 mt-1"></span>'}
+                `;
+                btn.onclick = () => {
+                    selectedDay = dayIndex;
+                    renderDaySelector();
+                    renderSchedule();
+                    updateHeaderDate();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function updateHeaderDate() {
+            const now = new Date();
+            const today = now.getDay();
+            const labelEl = document.getElementById('current-day-label');
+            const dateEl = document.getElementById('current-date');
+
+            if (selectedDay === today) {
+                labelEl.textContent = 'Сегодня';
+                dateEl.textContent = `${now.getDate()} ${MONTHS[now.getMonth()]}, ${DAYS_SHORT[today]}`;
+            } else {
+                labelEl.textContent = 'Выбранный день';
+                dateEl.textContent = DAYS_FULL[selectedDay];
+            }
+        }
+
+        function updateLiveStatus() {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const seconds = String(now.getSeconds()).padStart(2, '0');
+
+            document.getElementById('live-clock').textContent = `${hours}:${minutes}`;
+            document.getElementById('live-seconds').textContent = `:${seconds} сек`;
+
+            const today = now.getDay();
+            const currentMins = now.getHours() * 60 + now.getMinutes();
+            const todayEvents = (scheduleData[today] || []).slice().sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
+
+            const activeTitle = document.getElementById('active-title');
+            const activeMeta = document.getElementById('active-meta');
+            const activeTimeLeft = document.getElementById('active-time-left');
+            const progressBar = document.getElementById('active-progress-bar');
+
+            const currentEvent = todayEvents.find(ev => {
+                const s = timeToMinutes(ev.start);
+                const e = timeToMinutes(ev.end);
+                return currentMins >= s && currentMins < e;
+            });
+
+            if (currentEvent) {
+                const startM = timeToMinutes(currentEvent.start);
+                const endM = timeToMinutes(currentEvent.end);
+                const totalDuration = Math.max(1, endM - startM);
+                const elapsed = currentMins - startM;
+                const remaining = endM - currentMins;
+                const percent = Math.min(100, Math.max(2, Math.round((elapsed / totalDuration) * 100)));
+
+                activeTitle.textContent = currentEvent.title;
+                activeMeta.textContent = `${currentEvent.start} – ${currentEvent.end}${currentEvent.location ? ' • ' + currentEvent.location : ''}`;
+                activeTimeLeft.textContent = `Осталось ${remaining} мин`;
+                progressBar.style.width = `${percent}%`;
+            } else {
+                const nextEvent = todayEvents.find(ev => timeToMinutes(ev.start) > currentMins);
+                if (nextEvent) {
+                    const minsUntil = timeToMinutes(nextEvent.start) - currentMins;
+                    activeTitle.textContent = `Далее: ${nextEvent.title}`;
+                    activeMeta.textContent = `Начало в ${nextEvent.start}${nextEvent.location ? ' • ' + nextEvent.location : ''}`;
+                    activeTimeLeft.textContent = `Через ${minsUntil} мин`;
+                    progressBar.style.width = '0%';
+                } else {
+                    activeTitle.textContent = 'Свободное время';
+                    activeMeta.textContent = 'На сегодня запланированных задач больше нет';
+                    activeTimeLeft.textContent = 'Чилл';
+                    progressBar.style.width = '100%';
+                }
+            }
+        }
+
+        function renderSchedule() {
+            const listEl = document.getElementById('schedule-list');
+            const counterEl = document.getElementById('tasks-counter');
+            const events = (scheduleData[selectedDay] || []).slice().sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
+
+            counterEl.textContent = `${events.length} ${events.length === 1 ? 'событие' : events.length >= 2 && events.length <= 4 ? 'события' : 'событий'}`;
+
+            if (events.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-10 text-center border border-dashed border-slate-800 rounded-2xl">
+                        <p class="text-sm text-slate-400 font-medium">На этот день пока пусто</p>
+                        <p class="text-xs text-slate-600 mt-1">Нажмите «+ Добавить», чтобы запланировать дела</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const now = new Date();
+            const isToday = selectedDay === now.getDay();
+            const currentMins = now.getHours() * 60 + now.getMinutes();
+
+            listEl.innerHTML = '';
+
+            events.forEach(ev => {
+                const startM = timeToMinutes(ev.start);
+                const endM = timeToMinutes(ev.end);
+                const isNow = isToday && currentMins >= startM && currentMins < endM;
+                const isPast = isToday && currentMins >= endM;
+                const tag = TAG_STYLES[ev.tag] || TAG_STYLES.work;
+
+                const card = document.createElement('div');
+                card.className = `group relative flex items-center gap-3.5 p-3.5 rounded-2xl border transition-all duration-200 ${
+                    isNow 
+                        ? 'bg-indigo-950/40 border-indigo-500/50 shadow-md shadow-indigo-950/50' 
+                        : 'bg-slate-800/40 hover:bg-slate-800/70 border-slate-800/80'
+                } ${ev.done || isPast ? 'opacity-65' : ''}`;
+
+                card.innerHTML = `
+                    <div class="flex flex-col items-end min-w-[46px] font-mono text-xs">
+                        <span class="font-semibold ${isNow ? 'text-indigo-300' : 'text-slate-200'}">${ev.start}</span>
+                        <span class="text-[11px] text-slate-500">${ev.end}</span>
+                    </div>
+
+                    <div class="w-1 self-stretch rounded-full ${isNow ? 'bg-indigo-400 animate-pulse' : tag.dot} opacity-80"></div>
+
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 mb-0.5">
+                            <span class="text-[10px] font-medium px-2 py-0.5 rounded-md ${tag.bg} ${tag.text} border ${tag.border}">
+                                ${tag.label}
+                            </span>
+                            ${isNow ? '<span class="text-[10px] font-semibold text-indigo-300">• LIVE</span>' : ''}
+                        </div>
+                        <h4 class="text-sm font-medium text-slate-100 truncate ${ev.done ? 'line-through text-slate-400' : ''}">
+                            ${escapeHtml(ev.title)}
+                        </h4>
+                        ${ev.location ? `<p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(ev.location)}</p>` : ''}
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                        <button data-action="toggle" data-id="${ev.id}" title="Отметить выполненным" class="p-2 rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-slate-700/50 transition active:scale-90">
+                            <svg class="w-4 h-4 ${ev.done ? 'text-emerald-400' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                        </button>
+                        <button data-action="delete" data-id="${ev.id}" title="Удалить" class="p-2 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-slate-700/50 transition active:scale-90">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+
+                listEl.appendChild(card);
+            });
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadSchedule();
+            renderDaySelector();
+            updateHeaderDate();
+            renderSchedule();
+            updateLiveStatus();
+
+            setInterval(updateLiveStatus, 1000);
+
+            const form = document.getElementById('add-event-form');
+            const toggleAddBtn = document.getElementById('toggle-add-btn');
+            const cancelAddBtn = document.getElementById('cancel-add-btn');
+
+            toggleAddBtn.addEventListener('click', () => {
+                form.classList.toggle('hidden');
+                if (!form.classList.contains('hidden')) {
+                    const now = new Date();
+                    const h = String(now.getHours()).padStart(2, '0');
+                    const hNext = String(Math.min(23, now.getHours() + 1)).padStart(2, '0');
+                    document.getElementById('input-start').value = `${h}:00`;
+                    document.getElementById('input-end').value = `${hNext}:00`;
+                    document.getElementById('input-title').focus();
+                }
+            });
+
+            cancelAddBtn.addEventListener('click', () => {
+                form.classList.add('hidden');
+                form.reset();
+            });
+
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const start = document.getElementById('input-start').value;
+                const end = document.getElementById('input-end').value;
+                const title = document.getElementById('input-title').value.trim();
+                const location = document.getElementById('input-location').value.trim();
+                const tag = document.getElementById('input-tag').value;
+
+                if (!title) return;
+
+                if (timeToMinutes(end) <= timeToMinutes(start)) {
+                    showToast('Время окончания должно быть позже начала');
+                    return;
+                }
+
+                if (!scheduleData[selectedDay]) {
+                    scheduleData[selectedDay] = [];
+                }
+
+                scheduleData[selectedDay].push({
+                    id: Date.now(),
+                    start,
+                    end,
+                    title,
+                    location,
+                    tag,
+                    done: false
+                });
+
+                saveSchedule();
+                renderSchedule();
+                updateLiveStatus();
+                form.reset();
+                form.classList.add('hidden');
+                showToast('Событие добавлено в расписание');
+            });
+
+            document.getElementById('schedule-list').addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-action]');
+                if (!btn) return;
+
+                const action = btn.dataset.action;
+                const id = Number(btn.dataset.id);
+                const list = scheduleData[selectedDay] || [];
+
+                if (action === 'toggle') {
+                    const item = list.find(ev => ev.id === id);
+                    if (item) {
+                        item.done = !item.done;
+                        saveSchedule();
+                        renderSchedule();
+                    }
+                } else if (action === 'delete') {
+                    scheduleData[selectedDay] = list.filter(ev => ev.id !== id);
+                    saveSchedule();
+                    renderSchedule();
+                    updateLiveStatus();
+                    showToast('Событие удалено');
+                }
+            });
+
+            document.getElementById('reset-demo-btn').addEventListener('click', () => {
+                scheduleData = getDefaultSchedule();
+                saveSchedule();
+                renderSchedule();
+                updateLiveStatus();
+                showToast('Демо-расписание восстановлено');
+            });
+        });
+    </script>
+</body>
+</html>
+```
