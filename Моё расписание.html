@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Моё расписание</title>
+<meta name="claude:search" content="Приложение для расписания уроков или пар на каждый день недели. Показывает, что идёт сейчас, сколько осталось до конца и когда заканчиваются занятия сегодня. Можно добавлять и удалять уроки для любого дня. Тетрадный стиль с сеткой и синими чернилами.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F5F7FB;--grid:#E3E8F2;--card:#FFFFFF;--ink:#1A2340;--muted:#6B7591;--accent:#2341C7;--margin:#E2483D;--line:#D5DCEA;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121626;--grid:#1C2238;--card:#1A2034;--ink:#E6E9F5;--muted:#8E97B3;--accent:#8198FF;--margin:#FF6B60;--line:#2A3250;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121626;--grid:#1C2238;--card:#1A2034;--ink:#E6E9F5;--muted:#8E97B3;--accent:#8198FF;--margin:#FF6B60;--line:#2A3250;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;font-family:Manrope,system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px}
+.wrap{max-width:560px;margin:0 auto;padding:20px 16px 40px;border-left:2px solid var(--margin);min-height:100vh}
+h1{font-size:1.9rem;font-weight:800;margin:4px 0 2px;letter-spacing:-.02em}
+.date{color:var(--muted);margin:0 0 18px}
+.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:18px}
+.days button{flex:1;min-width:44px;padding:10px 0;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:600 .95rem Manrope,sans-serif;cursor:pointer}
+.days button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.days button.today:not(.on){border-color:var(--accent)}
+.now{background:var(--card);border:1.5px solid var(--accent);border-radius:14px;padding:16px;margin-bottom:18px}
+.now .big{font-size:1.5rem;font-weight:800;margin:2px 0 6px}
+.now .sub{color:var(--muted);font-size:.95rem}
+.bar{height:8px;background:var(--line);border-radius:4px;margin:12px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;gap:14px;align-items:center;padding:12px 4px;border-bottom:1px dashed var(--line)}
+li.past{opacity:.45}
+li.cur .nm{color:var(--accent)}
+.tm{font-variant-numeric:tabular-nums;font-weight:600;min-width:96px;font-size:.95rem}
+.nm{font-weight:600;flex:1}
+.rm{color:var(--muted);font-size:.85rem;font-weight:400}
+.del{border:0;background:none;color:var(--margin);font-size:1.2rem;cursor:pointer;padding:4px 8px}
+.empty{color:var(--muted);padding:14px 4px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:22px}
+input{font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:0}
+input[name=n]{grid-column:1/-1}
+.add{grid-column:1/-1;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:700 1rem Manrope,sans-serif;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h2{font-size:1.05rem;margin:24px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 id="title">Сегодня</h1>
+<p class="date" id="date"></p>
+<div class="days" id="days"></div>
+<div class="now" id="now"></div>
+<ul id="list"></ul>
+<h2>Добавить урок</h2>
+<form id="f">
+<input name="n" placeholder="Название (например, Химия)" required>
+<input name="s" type="time" required aria-label="Начало">
+<input name="e" type="time" required aria-label="Конец">
+<input name="r" placeholder="Кабинет (необязательно)" style="grid-column:1/-1">
+<button class="add" type="submit">Добавить в этот день</button>
+</form>
+</div>
+<script>
+const D=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"],DF=["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
+const todayIdx=()=> (new Date().getDay()+6)%7;
+let sel=todayIdx(), data={};
+try{data=JSON.parse(localStorage.getItem("sched")||"{}")||{}}catch(e){data={}}
+if(!Object.keys(data).length){data={0:[{n:"Математика",s:"08:30",e:"09:50",r:"204"},{n:"Химия",s:"10:00",e:"11:20",r:"Лаб. 3"},{n:"Английский",s:"11:40",e:"13:00",r:""}]}}
+const save=()=>{try{localStorage.setItem("sched",JSON.stringify(data))}catch(e){}};
+const m=t=>{const[h,mm]=t.split(":");return +h*60+ +mm};
+const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
+const fmt=x=>{x=Math.ceil(x);const h=Math.floor(x/60),mm=x%60;return h?`${h} ч ${mm} мин`:`${mm} мин`};
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function render(){
+ const t=todayIdx(),isT=sel===t,les=(data[sel]||[]).slice().sort((a,b)=>m(a.s)-m(b.s)),n=nowMin();
+ document.getElementById("title").textContent=isT?"Сегодня, "+DF[sel].toLowerCase():DF[sel];
+ document.getElementById("date").textContent=new Date().toLocaleDateString("ru-RU",{day:"numeric",month:"long",weekday:"long"});
+ document.getElementById("days").innerHTML=D.map((d,i)=>`<button class="${i===sel?"on":""} ${i===t?"today":""}" data-i="${i}">${d}</button>`).join("");
+ const nw=document.getElementById("now");
+ if(!les.length){nw.innerHTML=`<div class="big">Свободный день</div><div class="sub">Уроков нет — добавь их ниже.</div>`}
+ else if(!isT){nw.innerHTML=`<div class="sub">${les.length} ${les.length===1?"урок":les.length<5?"урока":"уроков"}</div><div class="big">${les[0].s} – ${les[les.length-1].e}</div><div class="sub">Начало в ${les[0].s}, конец в ${les[les.length-1].e}</div>`}
+ else{
+  const cur=les.find(l=>n>=m(l.s)&&n<m(l.e)),next=les.find(l=>m(l.s)>n),end=les[les.length-1].e;
+  if(cur){const p=(n-m(cur.s))/(m(cur.e)-m(cur.s))*100;
+   nw.innerHTML=`<div class="sub">Сейчас идёт</div><div class="big">${esc(cur.n)}</div><div class="bar"><i style="width:${p}%"></i></div><div class="sub">До конца ${fmt(m(cur.e)-n)}${next?` · дальше ${esc(next.n)} в ${next.s}`:""}<br>Занятия закончатся в ${end}</div>`}
+  else if(next){nw.innerHTML=`<div class="sub">${n<m(les[0].s)?"Первый урок":"Перемена, следующий"}</div><div class="big">${esc(next.n)} в ${next.s}</div><div class="sub">Через ${fmt(m(next.s)-n)} · закончатся в ${end}</div>`}
+  else{nw.innerHTML=`<div class="big">На сегодня всё</div><div class="sub">Последний урок закончился в ${end}</div>`}
+ }
+ document.getElementById("list").innerHTML=les.length?les.map(l=>{const st=isT?(n>=m(l.e)?"past":n>=m(l.s)?"cur":""):"";const idx=data[sel].indexOf(l);
+  return `<li class="${st}"><span class="tm">${l.s}–${l.e}</span><span class="nm">${esc(l.n)}${l.r?`<br><span class="rm">${esc(l.r)}</span>`:""}</span><button class="del" data-d="${idx}" aria-label="Удалить">×</button></li>`}).join(""):`<li class="empty">Пока пусто</li>`;
+}
+document.getElementById("days").onclick=e=>{const b=e.target.closest("button");if(b){sel=+b.dataset.i;render()}};
+document.getElementById("list").onclick=e=>{const b=e.target.closest(".del");if(b){data[sel].splice(+b.dataset.d,1);save();render()}};
+document.getElementById("f").onsubmit=e=>{e.preventDefault();const f=e.target;if(m(f.e.value)<=m(f.s.value))return f.e.setCustomValidity("Конец позже начала"),f.e.reportValidity(),f.e.setCustomValidity("");
+ (data[sel]=data[sel]||[]).push({n:f.n.value.trim(),s:f.s.value,e:f.e.value,r:f.r.value.trim()});save();f.reset();render()};
+render();setInterval(render,30000);
+</script>
+</body>
+</html>
